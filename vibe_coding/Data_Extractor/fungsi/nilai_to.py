@@ -305,10 +305,8 @@ def process_to(
     if "NAMA SISWA" in df_hasil.columns:
         df_hasil = df_hasil.dropna(subset=["NAMA SISWA"])
 
-    # Handle missing values safely
-    for col in df_hasil.columns:
-        if col not in numeric_cols_created:
-            df_hasil[col] = df_hasil[col].astype(object).fillna("-")
+    # Fill every missing value (NaN, None, pd.NA, NaT) with "-"
+    df_hasil = df_hasil.astype(object).where(df_hasil.notna(), "-")
 
     df_hasil.index = range(1, len(df_hasil) + 1)
     df_hasil.index.name = "No"
