@@ -27,7 +27,7 @@ st.title("IRT UTBK (untuk saat ini)")
 
 D = 1.702
 TARGET_MEAN = 500.0
-TARGET_SD = 75.0
+TARGET_SD = 100.0
 MIN_SCORE = 0.0
 MAX_SCORE = 1000.0
 
