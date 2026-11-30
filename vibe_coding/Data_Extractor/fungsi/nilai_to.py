@@ -1,5 +1,29 @@
 import pandas as pd
 
+
+def fill_text_dash(df: pd.DataFrame) -> pd.DataFrame:
+    """Fill "-" only in non-numeric columns; numeric columns stay numeric
+    so they sort correctly (42 < 325, not "325" < "42")."""
+    df = df.copy()
+    for col in df.columns:
+        if not pd.api.types.is_numeric_dtype(df[col]):
+            df[col] = df[col].astype(object).fillna("-")
+    return df
+
+
+def fill_dash(df: pd.DataFrame) -> pd.DataFrame:
+    """Fill EVERY missing value with "-" (turns numbers into text).
+    Use only for final export, not for on-screen sorting."""
+    return df.astype(object).where(df.notna(), "-")
+
+
+def show_df(df: pd.DataFrame):
+    """Display with "-" for missing numbers while keeping numeric sorting."""
+    import streamlit as st
+
+    st.dataframe(df.style.format(na_rep="-"))
+
+
 def process_to_tka(
     uploaded_siswa, uploaded_to, sheet_siswa: str, target_sheets: list[str]
 ) -> pd.DataFrame:
@@ -63,9 +87,11 @@ def process_to_tka(
             available_score_cols = [
                 c for c in selected_to_cols if c in df_nilai_raw.columns
             ]
-            df_sub = df_nilai_raw[["key_match"] + available_score_cols].drop_duplicates(
-                subset=["key_match"]
-            ).copy()
+            df_sub = (
+                df_nilai_raw[["key_match"] + available_score_cols]
+                .drop_duplicates(subset=["key_match"])
+                .copy()
+            )
 
             if "TOTAL BENAR" in df_sub.columns:
                 df_sub["TOTAL BENAR"] = (
@@ -90,16 +116,13 @@ def process_to_tka(
     if "NAMA SISWA" in df_hasil.columns:
         df_hasil = df_hasil.dropna(subset=["NAMA SISWA"])
 
-    # Handle missing values safely without converting numbers to object/dates
-    for col in df_hasil.columns:
-        if any(prefix in col for prefix in ["Nilai", "Jumlah_Nilai_Benar"]):
-            df_hasil[col] = pd.to_numeric(df_hasil[col], errors="coerce")
-        else:
-            df_hasil[col] = df_hasil[col].astype(object).fillna("-")
+    # Fill every missing value with "-"
+    df_hasil = fill_text_dash(df_hasil)
 
     df_hasil.index = range(1, len(df_hasil) + 1)
     df_hasil.index.name = "No"
     return df_hasil
+
 
 def process_postes(
     uploaded_siswa, uploaded_to_list: list, sheet_siswa: str, target_sheets: list[str]
@@ -180,8 +203,7 @@ def process_postes(
             df_combined_sheet = pd.concat(sheet_dfs, ignore_index=True).drop_duplicates(
                 subset=["key_match"]
             )
-            
-            # Use "Nilai {sheet}" so score_cols_postes and numeric casting work properly
+
             col_name = sheet if sheet.startswith("Nilai ") else f"Nilai {sheet}"
             df_combined_sheet = df_combined_sheet.rename(columns={"NILAI": col_name})
 
@@ -191,16 +213,13 @@ def process_postes(
     if "NAMA SISWA" in df_hasil.columns:
         df_hasil = df_hasil.dropna(subset=["NAMA SISWA"])
 
-    # Handle missing values safely without converting numbers to object/dates
-    for col in df_hasil.columns:
-        if any(prefix in col for prefix in ["Nilai", "Jumlah_Nilai_Benar"]):
-            df_hasil[col] = pd.to_numeric(df_hasil[col], errors="coerce")
-        else:
-            df_hasil[col] = df_hasil[col].astype(object).fillna("-")
+    # Fill every missing value with "-"
+    df_hasil = fill_text_dash(df_hasil)
 
     df_hasil.index = range(1, len(df_hasil) + 1)
     df_hasil.index.name = "No"
     return df_hasil
+
 
 def process_to(
     uploaded_siswa, uploaded_to, sheet_siswa: str, target_sheets: list[str]
@@ -233,8 +252,6 @@ def process_to(
     )
 
     df_hasil = df_siswa[selected_siswa_cols + ["key_match"]].copy()
-
-    numeric_cols_created = []
 
     for sheet in target_sheets:
         if sheet in excel_to.sheet_names:
@@ -271,25 +288,33 @@ def process_to(
             available_score_cols = (
                 [c for c in df_nilai_raw.columns if c.startswith("TOTAL")]
                 + [c for c in df_nilai_raw.columns if c.startswith("NILAI")]
-                + [c for c in ["KATEGORI", "RATA-RATA", "RANK"] if c in df_nilai_raw.columns]
+                + [
+                    c
+                    for c in ["KATEGORI", "RATA-RATA", "RANK"]
+                    if c in df_nilai_raw.columns
+                ]
             )
 
-            df_sub = df_nilai_raw[["key_match"] + available_score_cols].drop_duplicates(
-                subset=["key_match"]
-            ).copy()
+            df_sub = (
+                df_nilai_raw[["key_match"] + available_score_cols]
+                .drop_duplicates(subset=["key_match"])
+                .copy()
+            )
 
-            # Dynamically rename columns to include the sheet name (e.g., "NILAI PU (Testing)")
+            # Dynamically rename columns to include the sheet name
+            # (e.g., "NILAI PU (Testing)")
             rename_map = {}
             for col in available_score_cols:
-                new_name = f"{col} ({sheet})"
-                rename_map[col] = new_name
-                numeric_cols_created.append(new_name)
+                rename_map[col] = f"{col} ({sheet})"
 
-                # Format 'TOTAL BENAR' columns as integers, others as numeric
                 if col == "KATEGORI":
                     # Keep as text and clean whitespace
-                    df_sub[col] = df_sub[col].astype(str).str.strip().replace("nan", pd.NA)
-                elif "TOTAL BENAR" in col:
+                    df_sub[col] = (
+                        df_sub[col].astype(str).str.strip().replace("nan", pd.NA)
+                    )
+                elif "TOTAL BENAR" in col or col == "RANK":
+                    # Whole numbers: nullable integer so missing values
+                    # don't force floats (1.0, 2.0, ...)
                     df_sub[col] = (
                         pd.to_numeric(df_sub[col], errors="coerce")
                         .round()
@@ -305,8 +330,8 @@ def process_to(
     if "NAMA SISWA" in df_hasil.columns:
         df_hasil = df_hasil.dropna(subset=["NAMA SISWA"])
 
-    # Fill every missing value (NaN, None, pd.NA, NaT) with "-"
-    df_hasil = df_hasil.astype(object).where(df_hasil.notna(), "-")
+    # Fill every missing value with "-"
+    df_hasil = fill_text_dash(df_hasil)
 
     df_hasil.index = range(1, len(df_hasil) + 1)
     df_hasil.index.name = "No"
