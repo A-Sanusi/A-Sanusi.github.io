@@ -199,12 +199,14 @@ st.subheader("Nilai Benar & IRT")
 
 # Dynamically gather student info and all distinct Skor IRT columns
 jumlah_benar_cols = [col for col in df_results.columns if col.startswith("Jumlah Benar")]
+df_results["total_benar_cols"] = df_results[jumlah_benar_cols].sum(axis=1)
 skor_irt_cols = [col for col in df_results.columns if col.startswith("Skor IRT")]
 df_results["total_skor_IRT"] = df_results[skor_irt_cols].sum(axis=1)
 df_results["rata-rata_IRT"] = df_results["total_skor_IRT"]/7
 
+
 # Combine them in the desired order
-irt_score_columns = ["Nama", "Cabang"] + jumlah_benar_cols + skor_irt_cols + ["total_skor_IRT", "rata-rata_IRT"]
+irt_score_columns = ["Nama", "Cabang"] + jumlah_benar_cols + ["total_benar_cols"] + skor_irt_cols + ["total_skor_IRT", "rata-rata_IRT"]
 
 st.dataframe(
     df_results[irt_score_columns],
